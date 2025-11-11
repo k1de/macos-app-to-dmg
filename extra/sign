@@ -1,0 +1,49 @@
+#!/bin/bash
+set -e
+
+log() {
+  echo -e "\033[1;36m→\033[0m $1"
+}
+
+success() {
+  echo -e "\n\033[1;32m✓\033[0m $1\n"
+}
+
+error() {
+  echo -e "\n\033[1;31m✗\033[0m $1\n"
+}
+
+cd "$(dirname "$(dirname "${BASH_SOURCE[0]}")")"
+
+# Search for application in DMG
+SearchApp=$(find . -maxdepth 1 -name "*.app" -type d)
+if [ -z "$SearchApp" ]; then
+  error "Application not found in DMG (parent folder)"
+  read -p "Press Enter..."
+  exit 1
+fi
+
+AppName=$(basename "$SearchApp" .app)
+AppPath="/Applications/$AppName.app"
+
+if [ ! -d "$AppPath" ]; then
+  error "Error: $AppName not installed in /Applications"
+  echo "Install the application first, then run this script."
+  read -p $'\nPress Enter...'
+  exit 1
+fi
+
+echo ""
+echo "✍️  Re-signing $AppName"
+echo ""
+
+log "Removing existing signature"
+codesign --remove-signature "$AppPath" 2>/dev/null || true
+
+log "Removing quarantine"
+xattr -cr "$AppPath"
+
+log "Creating new ad-hoc signature"
+codesign -s - --force --deep "$AppPath"
+
+success "Done! You can close this window"

@@ -1,0 +1,143 @@
+#!/bin/bash
+set -e
+
+VERSION="1.0.0"
+
+log() {
+  echo -e "\n\033[1;36m→\033[0m $1"
+}
+
+success() {
+  echo -e "\n\033[1;32m✓\033[0m $1: $2\n"
+}
+
+cleanup() {
+  hdiutil detach /Volumes/"$VOLNAME" 2>/dev/null || true
+  rm -rf /tmp/temp.dmg /tmp/dmg_background.png
+}
+trap cleanup EXIT ERR
+
+echo ""
+echo "🔧 DMG Builder v$VERSION"
+echo ""
+
+# Check argument
+if [ -n "$1" ]; then
+  APP_PATH="$1"
+  if [ ! -d "$APP_PATH" ]; then
+    echo -e "\n\033[1;31m✗\033[0m Error: application not found\n"
+    exit 1
+  fi
+  APP_NAME=$(basename "$APP_PATH" .app)
+else
+  echo -e "\033[1;36mAvailable applications:\033[0m"
+  IFS=$'\n' apps=($(find /Applications -maxdepth 1 -name "*.app" | sort))
+  for i in "${!apps[@]}"; do
+    echo "$((i+1)). $(basename "${apps[$i]}")"
+  done
+  read -p $'\nSelect number: ' choice
+  APP_PATH="${apps[$((choice-1))]}"
+  APP_NAME=$(basename "$APP_PATH" .app)
+fi
+
+OUTPUT_PATH="$HOME/Desktop/${APP_NAME}.dmg"
+VOLNAME="${APP_NAME}"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+
+log "Creating DMG for ${APP_NAME}"
+
+APP_SIZE=$(du -sm "$APP_PATH" | awk '{print $1}')
+EXTRA_SIZE=0
+if [ -d "$SCRIPT_DIR/extra" ]; then
+  EXTRA_SIZE=$(du -sm "$SCRIPT_DIR/extra" | awk '{print $1}')
+fi
+DMG_SIZE=$((APP_SIZE + EXTRA_SIZE + 10))
+
+# Prepare background
+if [ -f "$SCRIPT_DIR/background.svg" ]; then
+  log "Converting SVG"
+  qlmanage -t -s 640 -o /tmp "$SCRIPT_DIR/background.svg" 2>/dev/null
+  mv /tmp/background.svg.png /tmp/dmg_background.png
+else
+  log "Creating background"
+  cat > /tmp/arrow.svg <<'SVG'
+<svg width="640" height="480" viewBox="0 0 640 480" xmlns="http://www.w3.org/2000/svg">
+    <path id="path1" fill="none" stroke="none" d="M 0 0 L 640 0 L 640 480 L 0 480 Z"/>
+    <g id="path2" opacity="1">
+        <path id="path3" fill="none" stroke="#8e7cc3" stroke-width="2" stroke-dasharray="6 4" stroke-dashoffset="0" d="M 230 175 C 248 152 288 120 320 131 C 340 138 350 160 348 175 C 346 188 336 202 320 201 C 306 200 296 190 295 176 C 294 164 304 152 320 148 C 346 142 382 152 406 172"/>
+        <path id="path4" fill="#8e7cc3" stroke="none" d="M 398 172 L 410 175 L 406 162 L 402 168 Z"/>
+    </g>
+</svg>
+SVG
+  qlmanage -t -s 640 -o /tmp /tmp/arrow.svg 2>/dev/null
+  mv /tmp/arrow.svg.png /tmp/dmg_background.png
+  rm /tmp/arrow.svg
+fi
+
+hdiutil create -size ${DMG_SIZE}m -fs HFS+ -volname "$VOLNAME" /tmp/temp.dmg
+hdiutil attach /tmp/temp.dmg -mountpoint /Volumes/"$VOLNAME"
+
+cp -R "$APP_PATH" /Volumes/"$VOLNAME"/
+ln -s /Applications /Volumes/"$VOLNAME"/Applications
+
+HAS_EXTRA=false
+if [ -d "$SCRIPT_DIR/extra" ]; then
+  cp -R "$SCRIPT_DIR/extra" /Volumes/"$VOLNAME"/
+  HAS_EXTRA=true
+fi
+
+mkdir -p /Volumes/"$VOLNAME"/.background
+cp /tmp/dmg_background.png /Volumes/"$VOLNAME"/.background/background.png
+
+sleep 2
+
+if [ "$HAS_EXTRA" = true ]; then
+  osascript <<EOF
+tell application "Finder"
+  tell disk "$VOLNAME"
+    open
+    set current view of container window to icon view
+    set toolbar visible of container window to false
+    set statusbar visible of container window to false
+    set bounds of container window to {400, 100, 1040, 580}
+    set viewOptions to icon view options of container window
+    set arrangement of viewOptions to not arranged
+    set icon size of viewOptions to 128
+    set text size of viewOptions to 12
+    set background picture of viewOptions to POSIX file "/Volumes/$VOLNAME/.background/background.png"
+    set position of item "${APP_NAME}.app" of container window to {160, 180}
+    set position of item "Applications" of container window to {480, 180}
+    set position of item "extra" of container window to {320, 300}
+    update without registering applications
+    close
+  end tell
+end tell
+EOF
+else
+  osascript <<EOF
+tell application "Finder"
+  tell disk "$VOLNAME"
+    open
+    set current view of container window to icon view
+    set toolbar visible of container window to false
+    set statusbar visible of container window to false
+    set bounds of container window to {400, 100, 1040, 580}
+    set viewOptions to icon view options of container window
+    set arrangement of viewOptions to not arranged
+    set icon size of viewOptions to 128
+    set text size of viewOptions to 12
+    set background picture of viewOptions to POSIX file "/Volumes/$VOLNAME/.background/background.png"
+    set position of item "${APP_NAME}.app" of container window to {160, 180}
+    set position of item "Applications" of container window to {480, 180}
+    update without registering applications
+    close
+  end tell
+end tell
+EOF
+fi
+
+sync
+hdiutil detach /Volumes/"$VOLNAME"
+hdiutil convert /tmp/temp.dmg -format UDZO -o "$OUTPUT_PATH"
+
+success "Done" "$OUTPUT_PATH"
