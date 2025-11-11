@@ -37,3 +37,7 @@ DMG will appear on desktop.
 ## Requirements
 
 -   macOS
+
+## License
+
+ISC
