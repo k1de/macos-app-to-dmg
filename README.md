@@ -7,10 +7,11 @@ Simple utility for creating DMG images of macOS applications with minimal stylin
 ## Usage
 
 ```bash
-# Make executable
-chmod +x app-to-dmg extra/sign
+# Clone repository
+git clone https://github.com/k1de/macos-app-to-dmg
+cd macos-app-to-dmg
 
-# Select application from list
+# Select application from /Applications
 ./app-to-dmg
 
 # Or specify path
@@ -24,7 +25,7 @@ DMG will appear on desktop.
 **app-to-dmg** — creates DMG with:
 
 -   Automatic size calculation
--   Arrow background (or custom `background.svg`)
+-   Arrow background (or custom `background.svg` ~640x480)
 -   Symlink to `/Applications`
 -   `extra` folder (if present)
 
@@ -37,7 +38,3 @@ DMG will appear on desktop.
 ## Requirements
 
 -   macOS
-
-## License
-
-ISC
